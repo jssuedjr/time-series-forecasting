@@ -1,0 +1,2 @@
+training_window,predictor_choice,predictors,selection_sample_rmsle,final_validation_rmsle,final_validation_rows,weekday_baseline_rmsle
+Recent 365 days,Significance selection,weekdays + promotion + previous promotion + holiday by area + event + annual pair 1 + annual pair 2,,0.47327719414550495,28512,0.5397718866987051
