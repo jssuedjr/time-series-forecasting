@@ -1,0 +1,3 @@
+predictor_choice,predictors,final_validation_rows,final_validation_rmsle
+Significance selection,weekdays + promotion + previous promotion + holiday + closed + earthquake + trend + annual pair 1,28512,0.4640231144171643
+Stepwise selection,weekdays + promotion,28512,0.4471274878998027
