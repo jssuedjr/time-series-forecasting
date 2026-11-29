@@ -99,7 +99,7 @@ These are the recorded final holdout scores in the saved result tables, not Kagg
 
 The stepwise notebooks also save an example validation plot and package versions. When results for both training windows are available, they write `training_window_comparison_stepwise.csv` and `training_window_by_family_stepwise.csv` directly inside `bella_settings/`.
 
-GitHub contains the compact selection and score tables. Running the notebooks creates the remaining outputs locally; the four current `submission.csv` files are not included in the committed results. Parquet forecast files are excluded by `kaggle_comp/results/.gitignore`. Each model uses the same output filenames in its own folder, so check the folder before choosing a submission.
+GitHub contains the selection and score tables and the four `submission.csv` files from the completed runs. Each submission has 28,512 rows with the columns `id` and `sales`, ready to upload to Kaggle. Use the submission in the folder for the model and training window you want to evaluate. Running the notebooks creates or updates the outputs locally. Parquet forecast files are excluded by `kaggle_comp/results/.gitignore`. Each model uses the same output filenames in its own folder, so check the folder before choosing a submission.
 
 The supporting random-walk notebook writes its submission separately to `kaggle_comp/results/random_walk/submission.csv` and displays its validation scores in the notebook.
 
