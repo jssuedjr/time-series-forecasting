@@ -25,6 +25,7 @@ def test_reference_compares_same_rows_and_sales(validation, tmp_path):
     check = compare_reference(validation, path)
     assert check["matches_at_4_decimals"]
     assert check["max_prediction_difference"] == 0
+    assert check["reference_rmsle"] == bt.rmsle(validation.sales, validation.pred)
     changed = validation.copy()
     changed.loc[0, "sales"] += 1
     with pytest.raises(ValueError, match="Observed sales differ"):
@@ -39,19 +40,39 @@ def test_reference_compares_same_rows_and_sales(validation, tmp_path):
 
 def test_window_comparison_waits_for_same_mode(validation, tmp_path):
     for window, mode, days in [
-        ("recent_365_days", "fixed", 365), ("all_history", "best_subset", None)
+        ("recent_365_days", "stepwise", 365), ("all_history", "significance", None)
     ]:
         save_validation(validation, tmp_path / window / mode, "run", mode, days)
-    empty, _ = compare_windows(tmp_path, "fixed")
+    empty, _ = compare_windows(tmp_path, "stepwise")
     assert empty.empty
     improved = validation.assign(pred=validation.sales)
-    save_validation(improved, tmp_path / "all_history" / "fixed", "run", "fixed", None)
-    scores, families = compare_windows(tmp_path, "fixed")
+    save_validation(improved, tmp_path / "all_history" / "stepwise", "run", "stepwise", None)
+    scores, families = compare_windows(tmp_path, "stepwise")
     assert np.allclose(scores.final_validation_rmsle, [bt.rmsle(validation.sales, validation.pred), 0])
     assert list(scores.final_validation_rows) == [32, 32]
     assert families.set_index("family").loc["EGGS", "all_minus_recent"] < 0
     with pytest.raises(ValueError, match="16 holdout dates"):
-        save_validation(validation.iloc[1:], tmp_path / "other", "run", "fixed", 365)
+        save_validation(validation.iloc[1:], tmp_path / "other", "run", "stepwise", 365)
+
+
+@pytest.mark.parametrize("missing_windows", [
+    ["recent_365_days"], ["all_history"], ["recent_365_days", "all_history"],
+])
+def test_window_comparison_keeps_scores_without_forecast_files(validation, tmp_path, missing_windows):
+    for window, days in [("recent_365_days", 365), ("all_history", None)]:
+        save_validation(validation, tmp_path / window / "stepwise", "run", "Stepwise selection", days)
+    for window in missing_windows:
+        (tmp_path / window / "stepwise" / "validation_predictions.parquet").unlink()
+
+    scores, families = compare_windows(tmp_path, "stepwise")
+
+    assert len(scores) == 2
+    assert list(scores.training_window) == ["Recent 365 days", "All available dates"]
+    assert np.allclose(scores.final_validation_rmsle, bt.rmsle(validation.sales, validation.pred))
+    assert families.empty
+    saved = pd.read_csv(tmp_path / "training_window_comparison_stepwise.csv")
+    pd.testing.assert_frame_equal(saved, scores)
+    assert not (tmp_path / "training_window_by_family_stepwise.csv").exists()
 
 
 def test_submission_preserves_template_order_and_checks_coverage(tmp_path):
@@ -65,3 +86,4 @@ def test_submission_preserves_template_order_and_checks_coverage(tmp_path):
         make_submission(forecasts.iloc[:1], tmp_path, tmp_path)
     with pytest.raises(ValueError, match="integers"):
         make_submission(forecasts.assign(id=[5.3, 3.]), tmp_path, tmp_path)
+

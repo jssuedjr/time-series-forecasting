@@ -1,4 +1,4 @@
-"""Scores and plots shared by the two Store Sales notebooks."""
+"""Scores and plots shared by the Store Sales notebooks."""
 
 from pathlib import Path
 
@@ -81,14 +81,14 @@ def _align_forecasts(current, reference):
 
 
 def compare_reference(current, reference_path):
-    """Compare a forecast to the saved rows from Bella's notebook."""
+    """Compare forecasts with a saved run covering the same rows."""
     reference = pd.read_parquet(reference_path, columns=[*KEYS, "sales", "pred"])
     paired = _align_forecasts(current, reference)
     current_score = bt.rmsle(paired.sales, paired.pred)
     reference_score = bt.rmsle(paired.sales, paired.pred_reference)
     return {
         "final_validation_rmsle": current_score,
-        "bella_reference_rmsle": reference_score,
+        "reference_rmsle": reference_score,
         "rmsle_difference": current_score - reference_score,
         "matches_at_4_decimals": f"{current_score:.4f}" == f"{reference_score:.4f}",
         "max_prediction_difference": float((paired.pred - paired.pred_reference).abs().max()),
@@ -97,7 +97,7 @@ def compare_reference(current, reference_path):
 
 
 def compare_windows(results_dir, mode):
-    """Write the overall and per-family scores when both training windows are available."""
+    """Compare saved scores; add family detail when both forecast tables exist."""
     results_dir = Path(results_dir)
     folders = [results_dir / window / mode for window in ("recent_365_days", "all_history")]
     if any(not (folder / "validation_scores.csv").is_file() for folder in folders):
@@ -106,8 +106,13 @@ def compare_windows(results_dir, mode):
         [pd.read_csv(folder / "validation_scores.csv", float_precision="round_trip") for folder in folders],
         ignore_index=True,
     )
-    predictions = [pd.read_parquet(folder / "validation_predictions.parquet",
-                                   columns=[*KEYS, "sales", "pred"]) for folder in folders]
+    prediction_paths = [folder / "validation_predictions.parquet" for folder in folders]
+    if any(not path.is_file() for path in prediction_paths):
+        # Forecast tables are generated locally and are not tracked in Git.
+        scores.to_csv(results_dir / f"training_window_comparison_{mode}.csv", index=False)
+        return scores, pd.DataFrame()
+    predictions = [pd.read_parquet(path, columns=[*KEYS, "sales", "pred"])
+                   for path in prediction_paths]
     paired = _align_forecasts(*predictions)
     by_family = pd.DataFrame([
         {"family": family, "recent_365_rmsle": bt.rmsle(group.sales, group.pred),
@@ -176,3 +181,4 @@ def plot_example(validation, output_dir, store_nbr=44, family="BEVERAGES"):
     folder.mkdir(parents=True, exist_ok=True)
     fig.savefig(folder / "validation_example.png", dpi=150)
     return fig
+

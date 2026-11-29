@@ -1,4 +1,4 @@
-"""Store Sales panel loading and 16-day backtests used by notebooks 03 and 04.
+"""Store Sales panel loading and 16-day backtests.
 
 Models accept ``(history, future_X)`` and return one ``pred`` per
 ``(store_nbr, family, date)``. Historical sales stay available for fitting;
@@ -29,12 +29,13 @@ TARGET_COLUMNS = ["sales", "log_sales", "active", "zero_series"]
 
 
 def load_panel(path: str | Path | None = None) -> pd.DataFrame:
-    """Read notebook 02's Parquet output, independently of the current directory."""
+    """Read an existing processed panel, independently of the current directory."""
     path = Path(path) if path is not None else PROCESSED_PATH
     if not path.is_file():
         raise FileNotFoundError(
             f"Processed data not found: {path}. "
-            "Run kaggle_comp/notebooks/02_preprocessing.ipynb first."
+            "To load the original competition CSVs instead, use "
+            "kaggle_comp.src.data.load_data.load_sales_panel with the data directory."
         )
     try:
         panel = pd.read_parquet(path)
@@ -112,8 +113,8 @@ def run_fold(
     """Forecast the 16 dates after cutoff and attach held-out actuals for scoring."""
     cutoff = pd.Timestamp(cutoff)
     history = panel.loc[panel["date"] <= cutoff].copy()
-    # Notebook 02's zero_series flag uses sales through August 15; it is not
-    # valid at an earlier backtest cutoff. Recompute it through zero_series().
+    # A saved zero_series flag can use sales after this backtest cutoff.
+    # Recompute it from this fold's history through zero_series().
     history = history.drop(columns=["zero_series"], errors="ignore")
     future = panel.loc[
         (panel["date"] > cutoff)
@@ -166,3 +167,4 @@ def backtest(
             f"RMSLE {scores[fold]:.4f}"
         )
     return {"scores": scores, "mean": float(np.mean(list(scores.values())))}
+

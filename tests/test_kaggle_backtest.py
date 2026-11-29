@@ -51,8 +51,8 @@ def test_parquet_loader_preserves_future_targets_and_ignores_cwd(panel, tmp_path
     assert actual.loc[actual.split == 'test', 'sales'].isna().all()
 
 
-def test_loader_reports_missing_preprocessing(tmp_path):
-    with pytest.raises(FileNotFoundError, match='02_preprocessing.ipynb'):
+def test_loader_reports_raw_csv_alternative(tmp_path):
+    with pytest.raises(FileNotFoundError, match='load_sales_panel'):
         bt.load_panel(tmp_path / 'processed.parquet')
 
 
@@ -182,20 +182,26 @@ def test_backtest_returns_mean_fold_score(panel):
     assert result['mean'] == pytest.approx(np.mean(expected))
 
 
-def test_baseline_notebook_runs_from_preprocessing_output(tmp_path):
-    """Run the actual notebook cells on a full-size synthetic series grid."""
+def test_baseline_notebook_runs_from_raw_csvs(tmp_path):
+    """Run the actual notebook on raw CSVs without a preprocessing notebook."""
     source_root = Path(__file__).resolve().parents[1]
     root = tmp_path / 'project'
-    notebook_dir = root / 'kaggle_comp' / 'notebooks'
+    notebook_dir = root / 'kaggle_comp'
     data_dir = root / 'kaggle_comp' / 'data'
     helper_dir = root / 'shared_code' / 'backtest'
-    for directory in [notebook_dir, data_dir, helper_dir]:
-        directory.mkdir(parents=True)
+    data_helper_dir = root / 'kaggle_comp' / 'src' / 'data'
+    results_dir = root / 'kaggle_comp' / 'results'
+    for directory in [notebook_dir, data_dir, helper_dir, data_helper_dir, results_dir]:
+        directory.mkdir(parents=True, exist_ok=True)
     for package in [root / 'shared_code', helper_dir]:
         (package / '__init__.py').write_text('')
     shutil.copy(source_root / 'shared_code/backtest/kaggle.py', helper_dir)
+    for name in ['load_data.py', 'preprocess_data.py']:
+        shutil.copy(source_root / 'kaggle_comp/src/data' / name, data_helper_dir)
+    for name in ['__init__.py', 'results.py']:
+        shutil.copy(source_root / 'kaggle_comp/src' / name, data_helper_dir.parent)
     notebook_name = '03_baseline_random_walk.ipynb'
-    shutil.copy(source_root / 'kaggle_comp/notebooks' / notebook_name, notebook_dir)
+    shutil.copy(source_root / 'kaggle_comp' / notebook_name, notebook_dir)
 
     families = ['GROCERY I', 'BEVERAGES', 'PRODUCE'] + [f'FAMILY {n}' for n in range(30)]
     index = pd.MultiIndex.from_product(
@@ -206,16 +212,23 @@ def test_baseline_notebook_runs_from_preprocessing_output(tmp_path):
     df['sales'] = 10.0 + df.store_nbr + df.date.dt.dayofweek
     df.loc[df.family == 'FAMILY 29', 'sales'] = 0.0
     df.loc[df.date > bt.TEST_CUTOFF, 'sales'] = np.nan
-    df['log_sales'] = np.log1p(df.sales)
-    df['active'] = True
-    df['zero_series'] = False
+    df['onpromotion'] = 2
     df['id'] = np.arange(len(df))
     df['split'] = np.select(
         [df.date > bt.TEST_CUTOFF, df.date > pd.Timestamp('2017-07-30')],
         ['test', 'valid'], default='train'
     )
     df['family'] = df.family.astype('category')
-    df.to_parquet(data_dir / 'processed.parquet', index=False)
+    fields = ['id', 'date', *bt.K, 'onpromotion']
+    df.loc[df.split != 'test', fields + ['sales']].to_csv(data_dir / 'train.csv', index=False)
+    df.loc[df.split == 'test', fields].to_csv(data_dir / 'test.csv', index=False)
+    pd.DataFrame({
+        'store_nbr': range(1, 55), 'city': 'Test City', 'state': 'Test State'
+    }).to_csv(data_dir / 'stores.csv', index=False)
+    pd.DataFrame([{
+        'date': '2017-06-01', 'type': 'Holiday', 'locale': 'National',
+        'locale_name': 'Ecuador', 'description': 'Test holiday', 'transferred': False,
+    }]).to_csv(data_dir / 'holidays_events.csv', index=False)
 
     # New interpreters prevent the test runner's imports from masking path bugs.
     script = '''import json, sys
@@ -229,14 +242,14 @@ for cell in cells:
 '''
     environment = dict(os.environ, MPLBACKEND='Agg')
     environment.pop('PYTHONPATH', None)
-    for cwd, mode in [(notebook_dir, 'all'), (root, 'setup'), (root / 'kaggle_comp', 'setup')]:
+    for cwd, mode in [(notebook_dir, 'all'), (root, 'setup'), (results_dir, 'setup')]:
         result = subprocess.run(
             [sys.executable, '-c', script, str(notebook_dir / notebook_name), mode],
             cwd=cwd, env=environment, capture_output=True, text=True, timeout=90
         )
         assert result.returncode == 0, result.stdout + result.stderr
 
-    submission = pd.read_csv(notebook_dir / 'submissions/submission_random_walk.csv')
+    submission = pd.read_csv(results_dir / 'random_walk/submission.csv')
     assert len(submission) == 28512
     assert submission.id.is_unique and submission.id.is_monotonic_increasing
     assert np.isfinite(submission.sales).all() and submission.sales.ge(0).all()
@@ -244,3 +257,4 @@ for cell in cells:
     expected = df.loc[df.split == 'test', bt.K + ['id']].merge(last_observations, on=bt.K)
     expected = expected[['id', 'sales']].sort_values('id').reset_index(drop=True)
     pd.testing.assert_frame_equal(submission, expected)
+

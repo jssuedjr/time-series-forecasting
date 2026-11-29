@@ -31,7 +31,7 @@ def save_holdout_comparison(validation, fits, label, train_days, out):
     reference = stepwise / "validation_predictions.parquet"
     if reference.is_file():
         comparison = compare_reference(validation, reference)
-        if abs(comparison["bella_reference_rmsle"] - saved.final_validation_rmsle) > 1e-12:
+        if abs(comparison["reference_rmsle"] - saved.final_validation_rmsle) > 1e-12:
             raise ValueError("The saved stepwise score differs from its forecasts.")
 
     score = save_validation(validation, out, label, "Significance selection", train_days)
@@ -53,3 +53,4 @@ def save_test_forecasts(test_forecasts, test_fits, data_dir, out):
     test_forecasts.to_parquet(out / "test_predictions.parquet", index=False)
     test_fits.to_csv(out / "test_fits.csv", index=False)
     return submission
+

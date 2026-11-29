@@ -86,7 +86,7 @@ def series_and_model(monkeypatch):
     return history, future, model, factory
 
 
-def test_forecast_uses_bellas_autoarima_settings_and_keeps_weekdays(series_and_model):
+def test_forecast_uses_weekly_autoarima_and_keeps_weekdays(series_and_model):
     history, future, model, factory = series_and_model
     model.model_ = {"code": 2, "arma": (0, 0, 0, 0, 7, 0, 0), "coef": {},
                     "bic": 2.0, "xreg": history[selection.WEEKDAYS].to_numpy(),
@@ -119,3 +119,4 @@ def test_forecast_uses_weekday_baseline_if_fit_or_forecast_fails(series_and_mode
     np.testing.assert_allclose(pred, selection.baseline_one(history, future))
     assert info["method"] == "weekday baseline"
     assert expected_note in info["note"]
+

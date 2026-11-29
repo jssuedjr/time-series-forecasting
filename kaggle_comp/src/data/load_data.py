@@ -1,4 +1,4 @@
-"""Load the daily sales table used by both Store Sales notebooks."""
+"""Load the daily sales table used by the Store Sales notebooks."""
 
 from pathlib import Path
 
@@ -91,3 +91,4 @@ def load_sales_panel(data_dir):
             "to build the holiday and event predictors."
         )
     return add_predictors(panel.drop(columns=["city", "state"], errors="ignore"), calendar)
+

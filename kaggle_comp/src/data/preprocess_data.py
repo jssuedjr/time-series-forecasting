@@ -67,7 +67,7 @@ def _daily_features(dates):
 
 
 def add_predictors(panel, calendar):
-    """Keep notebook 02's sales for the fixed model and flag added dates for selection."""
+    """Preserve sales values and mark padded dates for model fitting."""
     panel = panel.sort_values(SERIES + ["date"]).reset_index(drop=True)
     dates = pd.DatetimeIndex(panel["date"].unique()).sort_values()
     panel["observed"] = panel["id"].notna() & ~panel["is_test"]
@@ -78,7 +78,7 @@ def add_predictors(panel, calendar):
     if panel.loc[panel["is_test"], "sales"].notna().any():
         raise ValueError("Kaggle test sales must be unknown.")
     if calendar is None:
-        # Notebook 02 already matched holidays and events to each store.
+        # An existing processed panel has store-specific holiday and event flags.
         calendar = panel[STORE_DATE + CALENDAR_FLAGS].drop_duplicates().sort_values(STORE_DATE)
         by_store = calendar.groupby("store_nbr", observed=True)["holiday"]
         calendar["before_holiday"] = by_store.shift(-1, fill_value=0)
@@ -101,3 +101,4 @@ def add_predictors(panel, calendar):
     active_days = panel.groupby(STORE_DATE, observed=True)["sales"].max().gt(0)
     started = active_days.groupby(level="store_nbr").cummax().rename("store_started")
     return panel.join(started, on=STORE_DATE)
+
