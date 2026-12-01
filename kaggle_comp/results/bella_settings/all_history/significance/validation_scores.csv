@@ -1,0 +1,2 @@
+training_window,predictor_choice,predictors,selection_sample_rmsle,final_validation_rmsle,final_validation_rows,weekday_baseline_rmsle
+All available dates,Significance selection,weekdays + promotion + previous promotion + holiday + closed + earthquake + trend + annual pair 1,,0.4640231144171643,28512,0.5397718866987051
